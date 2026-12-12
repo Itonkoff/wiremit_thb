@@ -38,6 +38,9 @@ dependencies:
   wm_ui:
     path: packages/wm_ui
 
+  wm_core:
+    path: packages/wm_core
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

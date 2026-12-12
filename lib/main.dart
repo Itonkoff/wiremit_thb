@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wiremit_thb/screens/app_gallery_screen.dart';
 import 'package:wm_ui/theme/app_theme.dart';
 import 'package:wm_ui/theme/theme_controller.dart';
 
@@ -51,7 +52,8 @@ class MyApp extends StatelessWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: currentMode,
-          home: MyHomePage(title: 'Flutter Demo Home Page'),
+          // home: MyHomePage(title: 'Flutter Demo Home Page'),
+          home: AppGalleryScreen(themeController: themeController),
         );
       },
     );

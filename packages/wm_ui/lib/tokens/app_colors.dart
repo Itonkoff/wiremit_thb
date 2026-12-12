@@ -103,3 +103,7 @@ class AppColors extends ThemeExtension<AppColors> {
     );
   }
 }
+
+extension AppColorsContext on BuildContext {
+  AppColors get colors => Theme.of(this).extension<AppColors>()!;
+}
