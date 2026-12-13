@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:wiremit_thb/screens/app_gallery_screen.dart';
+import 'package:wiremit_thb/core/state/app_flow_controller.dart';
+import 'package:wiremit_thb/core/state/app_flow_scope.dart';
+import 'package:wiremit_thb/features/dashboard/dashboard_controller.dart';
+import 'package:wiremit_thb/features/dashboard/dashboard_screen.dart';
+import 'package:wm_core/repositories/seeded_account_repository.dart';
 import 'package:wm_ui/theme/app_theme.dart';
 import 'package:wm_ui/theme/theme_controller.dart';
 
@@ -7,14 +11,42 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final themeController = await ThemeController.create();
+  final repository = SeededAccountRepository(
+    simulatedLatency: const Duration(milliseconds: 600),
+  );
+  final dashboardController = await DashboardController.create(
+    repository: repository,
+  );
 
-  runApp(MyApp(themeController: themeController));
+  final flowController = await AppFlowController.create();
+
+  runApp(
+    AppFlowScope(
+      controller: flowController,
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: themeController,
+        builder: (context, mode, _) {
+          return MaterialApp(
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: mode,
+            home: DashboardScreen(controller: dashboardController),
+          );
+        },
+      ),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, required this.themeController});
+  const MyApp({
+    super.key,
+    required this.themeController,
+    required this.dashboardController,
+  });
 
   final ThemeController themeController;
+  final DashboardController dashboardController;
 
   // This widget is the root of your application.
   // @override
@@ -53,7 +85,8 @@ class MyApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: currentMode,
           // home: MyHomePage(title: 'Flutter Demo Home Page'),
-          home: AppGalleryScreen(themeController: themeController),
+          // home: AppGalleryScreen(themeController: themeController),
+          home: DashboardScreen(controller: dashboardController),
         );
       },
     );
