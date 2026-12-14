@@ -49,6 +49,7 @@ class CardDetails {
   final String expiry;
   final String fullPan;
   final String cvv;
+  final bool walletEligible;
 
   const CardDetails({
     required this.label,
@@ -56,6 +57,7 @@ class CardDetails {
     required this.expiry,
     required this.fullPan,
     required this.cvv,
+    this.walletEligible = true,
   });
 
   String get displayTitle => '$label ending $last4';

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:wiremit_thb/core/state/app_flow_scope.dart';
+import 'package:wiremit_thb/features/wallet_flow/card_details_screen.dart';
 import 'package:wm_ui/wm_ui.dart';
 import 'package:wm_core/wm_core.dart';
 import 'dashboard_controller.dart';
@@ -175,6 +177,22 @@ class _BalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final walletStatus = context.flowState.walletStatus;
+
+    void openCardDetails() {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CardDetailsScreen(account: account),
+        ),
+      );
+    }
+
+    final (walletLabel, status) = switch (walletStatus) {
+      WalletStatus.notProvisioned => ('Not in Wallet', AppStatus.neutral),
+      WalletStatus.provisioning => ('Adding to Wallet', AppStatus.info),
+      WalletStatus.active => ('In Wallet (demo)', AppStatus.success),
+      WalletStatus.suspended => ('Wallet suspended', AppStatus.error),
+    };
 
     return AppCardTile(
       child: Column(
@@ -229,31 +247,30 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.credit_card_outlined,
-                    size: 18,
-                    color: colors.brandPrimary,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    account.card.displayTitle, // "Wiremit Visa ending 4417"
-                    style: AppTypography.labelMedium.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                'Exp ${account.card.expiry}', // "Exp 08/29"
-                style: AppTypography.caption.copyWith(
-                  color: colors.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Expanded(
+                child: AppListRow(
+                  title: account.card.displayTitle,
+                  subtitle: 'Exp ${account.card.expiry}',
+                  leadingIcon: Icons.credit_card_outlined,
                 ),
               ),
+              TextButton(
+                onPressed: openCardDetails,
+                child: const Text('Manage'),
+              ),
+            ],
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            children: [
+              AppStatusChip(label: walletLabel, status: status),
+              if (walletStatus != WalletStatus.active)
+                TextButton(
+                  onPressed: openCardDetails,
+                  child: const Text('Add to Wallet'),
+                ),
             ],
           ),
         ],

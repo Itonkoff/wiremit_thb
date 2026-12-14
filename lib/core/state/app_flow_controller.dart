@@ -50,12 +50,13 @@ class AppFlowController extends ValueNotifier<AppFlowState> {
     WalletStatus status, {
     String? failureReason,
   }) async {
+    final saved = await _prefs.setString(_walletKey, status.name);
+    if (!saved) throw Exception('Could not save wallet status');
     value = value.copyWith(
       walletStatus: status,
       walletFailureReason: failureReason,
       clearWalletError: failureReason == null,
     );
-    await _prefs.setString(_walletKey, status.name);
   }
 
   /// Resets both flows back to initial state (useful for testing/gallery).

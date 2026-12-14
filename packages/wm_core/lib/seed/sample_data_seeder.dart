@@ -6,8 +6,8 @@ abstract final class SampleDataSeeder {
   static const int defaultSeed = 4417;
   static const int defaultActivityCount = 1000;
 
-  static CustomerAccount defaultAccount() {
-    return const CustomerAccount(
+  static CustomerAccount defaultAccount({bool walletEligible = true}) {
+    return CustomerAccount(
       id: 'cust_rudo_moyo',
       customerName: 'Rudo Moyo',
       currency: 'USD',
@@ -18,6 +18,7 @@ abstract final class SampleDataSeeder {
         expiry: '08/29',
         fullPan: '4532015112834417',
         cvv: '842',
+        walletEligible: walletEligible,
       ),
     );
   }

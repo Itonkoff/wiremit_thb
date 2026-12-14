@@ -3,6 +3,7 @@ import 'package:wiremit_thb/core/state/app_flow_controller.dart';
 import 'package:wiremit_thb/core/state/app_flow_scope.dart';
 import 'package:wiremit_thb/features/dashboard/dashboard_controller.dart';
 import 'package:wiremit_thb/features/dashboard/dashboard_screen.dart';
+import 'package:wm_core/seed/sample_data_seeder.dart';
 import 'package:wm_core/repositories/seeded_account_repository.dart';
 import 'package:wm_ui/theme/app_theme.dart';
 import 'package:wm_ui/theme/theme_controller.dart';
@@ -12,6 +13,12 @@ Future<void> main() async {
 
   final themeController = await ThemeController.create();
   final repository = SeededAccountRepository(
+    account: SampleDataSeeder.defaultAccount(
+      walletEligible: const bool.fromEnvironment(
+        'WALLET_DEMO_CARD_ELIGIBLE',
+        defaultValue: true,
+      ),
+    ),
     simulatedLatency: const Duration(milliseconds: 600),
   );
   final dashboardController = await DashboardController.create(
@@ -21,19 +28,10 @@ Future<void> main() async {
   final flowController = await AppFlowController.create();
 
   runApp(
-    AppFlowScope(
-      controller: flowController,
-      child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: themeController,
-        builder: (context, mode, _) {
-          return MaterialApp(
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: mode,
-            home: DashboardScreen(controller: dashboardController),
-          );
-        },
-      ),
+    MyApp(
+      themeController: themeController,
+      dashboardController: dashboardController,
+      flowController: flowController,
     ),
   );
 }
@@ -43,10 +41,12 @@ class MyApp extends StatelessWidget {
     super.key,
     required this.themeController,
     required this.dashboardController,
+    required this.flowController,
   });
 
   final ThemeController themeController;
   final DashboardController dashboardController;
+  final AppFlowController flowController;
 
   // This widget is the root of your application.
   // @override
@@ -77,18 +77,21 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: themeController,
-      builder: (context, currentMode, _) {
-        return MaterialApp(
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeMode: currentMode,
-          // home: MyHomePage(title: 'Flutter Demo Home Page'),
-          // home: AppGalleryScreen(themeController: themeController),
-          home: DashboardScreen(controller: dashboardController),
-        );
-      },
+    return AppFlowScope(
+      controller: flowController,
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: themeController,
+        builder: (context, currentMode, _) {
+          return MaterialApp(
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: currentMode,
+            // home: MyHomePage(title: 'Flutter Demo Home Page'),
+            // home: AppGalleryScreen(themeController: themeController),
+            home: DashboardScreen(controller: dashboardController),
+          );
+        },
+      ),
     );
   }
 }
