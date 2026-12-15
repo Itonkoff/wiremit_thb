@@ -3,6 +3,7 @@ import 'package:wiremit_thb/core/state/app_flow_controller.dart';
 import 'package:wiremit_thb/core/state/app_flow_scope.dart';
 import 'package:wiremit_thb/features/dashboard/dashboard_controller.dart';
 import 'package:wiremit_thb/features/dashboard/dashboard_screen.dart';
+import 'package:wiremit_thb/features/identity_verification/identity_photo_capture.dart';
 import 'package:wm_core/seed/sample_data_seeder.dart';
 import 'package:wm_core/repositories/seeded_account_repository.dart';
 import 'package:wm_ui/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import 'package:wm_ui/theme/theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await IdentityPhotoCapture.discardInterruptedCapture();
 
   final themeController = await ThemeController.create();
   final repository = SeededAccountRepository(

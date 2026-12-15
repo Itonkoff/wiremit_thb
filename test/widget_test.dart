@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wiremit_thb/core/state/app_flow_controller.dart';
 import 'package:wiremit_thb/features/dashboard/dashboard_controller.dart';
+import 'package:wiremit_thb/features/identity_verification/identity_verification_screen.dart';
 import 'package:wiremit_thb/features/wallet_flow/add_to_wallet_screen.dart';
 import 'package:wiremit_thb/features/wallet_flow/card_details_screen.dart';
 import 'package:wiremit_thb/main.dart';
@@ -11,6 +12,20 @@ import 'package:wm_ui/theme/theme_controller.dart';
 
 void main() {
   const android = TargetPlatformVariant({TargetPlatform.android});
+
+  testWidgets('Launches identity verification from the dashboard', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    final verify = find.text('Verify Identity');
+    await tester.ensureVisible(verify);
+    await tester.tap(verify);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(IdentityVerificationScreen), findsOneWidget);
+    expect(find.text('Document'), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+  });
 
   testWidgets(
     'Adds the card from Card Details and remembers wallet status',

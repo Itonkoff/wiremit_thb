@@ -37,12 +37,13 @@ class AppFlowController extends ValueNotifier<AppFlowState> {
     IdentityStatus status, {
     String? failureReason,
   }) async {
+    final saved = await _prefs.setString(_identityKey, status.name);
+    if (!saved) throw Exception('Could not save identity status');
     value = value.copyWith(
       identityStatus: status,
       identityFailureReason: failureReason,
       clearIdentityError: failureReason == null,
     );
-    await _prefs.setString(_identityKey, status.name);
   }
 
   /// Called by the Wallet Provisioning flow as steps complete.

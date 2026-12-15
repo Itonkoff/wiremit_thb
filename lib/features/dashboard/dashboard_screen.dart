@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wiremit_thb/core/state/app_flow_scope.dart';
+import 'package:wiremit_thb/features/identity_verification/identity_verification_screen.dart';
 import 'package:wiremit_thb/features/wallet_flow/card_details_screen.dart';
 import 'package:wm_ui/wm_ui.dart';
 import 'package:wm_core/wm_core.dart';
@@ -120,6 +121,8 @@ class DashboardScreen extends StatelessWidget {
             isHidden: controller.isBalanceHidden,
             onToggleVisibility: controller.toggleBalanceVisibility,
           ),
+          const SizedBox(height: AppSpacing.md),
+          const _IdentityVerificationCard(),
           const SizedBox(height: AppSpacing.xl),
 
           // Recent Activity Header
@@ -156,6 +159,50 @@ class DashboardScreen extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IdentityVerificationCard extends StatelessWidget {
+  const _IdentityVerificationCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final status = context.flowState.identityStatus;
+    final (label, chipStatus) = switch (status) {
+      IdentityStatus.unverified => ('Unverified', AppStatus.neutral),
+      IdentityStatus.pendingReview => ('Submitted (demo)', AppStatus.info),
+      IdentityStatus.verified => ('Verified', AppStatus.success),
+      IdentityStatus.rejected => ('Try again', AppStatus.error),
+    };
+
+    return AppCardTile(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppListRow(
+            title: 'Identity verification',
+            leadingIcon: Icons.verified_user_outlined,
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            children: [
+              AppStatusChip(label: label, status: chipStatus),
+              if (status == IdentityStatus.unverified ||
+                  status == IdentityStatus.rejected)
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const IdentityVerificationScreen(),
+                    ),
+                  ),
+                  child: const Text('Verify Identity'),
+                ),
+            ],
           ),
         ],
       ),
