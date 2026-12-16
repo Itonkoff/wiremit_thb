@@ -226,11 +226,8 @@ class _IdentityVerificationCard extends StatelessWidget {
         children: [
           if (status == IdentityStatus.unverified ||
               status == IdentityStatus.rejected)
-            Text(
-              status == IdentityStatus.unverified ||
-                      status == IdentityStatus.rejected
-                  ? 'Verify your identity to unlock your card'
-                  : 'Identity Verification Complete',
+            const Expanded(
+              child: Text('Verify your identity to unlock your card'),
             ),
 
           // AppStatusChip(label: label, status: chipStatus),

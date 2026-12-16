@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTypography {
-  static const _base = TextStyle(fontFamily: 'Poppins', package: 'my_package');
+  static const fontFamily = 'packages/wm_ui/Poppins';
+  static const _base = TextStyle(fontFamily: fontFamily);
 
   // Headings (SemiBold - w600)
   static final headingLarge = _base.copyWith(

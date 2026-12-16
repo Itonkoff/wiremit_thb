@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:wiremit_thb/core/platform_info.dart';
 import 'package:wm_ui/components/app_card_settings.dart';
 import 'package:wm_ui/wm_ui.dart';
 import 'package:wm_core/wm_core.dart';
 import '../../core/security/card_security_service.dart';
 import '../../core/state/app_flow_scope.dart';
 import 'add_to_wallet_screen.dart';
-import 'dart:io' show Platform;
 
 class CardDetailsScreen extends StatefulWidget {
   final CustomerAccount account;
@@ -137,7 +136,11 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AddToWalletScreen(card: widget.account.card),
+        builder: (_) => AddToWalletScreen(
+          card: widget.account.card,
+          cardholderName: widget.account.customerName,
+          maskedPhoneNumber: widget.account.maskedPhoneNumber,
+        ),
       ),
     );
   }
@@ -146,8 +149,7 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final isWalletReady = context.flowState.isWalletReady;
-    final card = widget.account.card;
-    final platform = PlatformInfo.current;
+    final walletName = PlatformInfo.current.walletName;
 
     return Stack(
       children: [
@@ -205,11 +207,9 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       AppButton.primary(
-                        label: platform.isIOS
-                            ? 'Add to Apple Wallet'
-                            : platform.isAndroid
-                            ? 'Add to Google Wallet'
-                            : 'Wallet unavailable on web',
+                        label: walletName == null
+                            ? 'Preview wallet setup'
+                            : 'Add to $walletName',
                         icon: Icons.account_balance_wallet_outlined,
                         onPressed: _openWalletSetup,
                       ),
@@ -294,7 +294,9 @@ class _VirtualCardSurface extends StatelessWidget {
             children: [
               Text(
                 'wiremit VISA',
-                style: AppTypography.titleMedium.copyWith(color: Colors.white),
+                style: AppTypography.titleMedium.copyWith(
+                  color: colors.onBrand,
+                ),
               ),
 
               // AppButton.primary(
@@ -311,7 +313,7 @@ class _VirtualCardSurface extends StatelessWidget {
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
                   size: 20,
-                  color: Colors.white,
+                  color: colors.onBrand,
                 ),
               ),
             ],
@@ -320,7 +322,7 @@ class _VirtualCardSurface extends StatelessWidget {
           Text(
             isRevealed ? card.formattedFullPan : card.maskedPan,
             style: AppTypography.headingMedium.copyWith(
-              color: Colors.white,
+              color: colors.onBrand,
               letterSpacing: 1.5,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -334,7 +336,7 @@ class _VirtualCardSurface extends StatelessWidget {
               Text(
                 account.customerName.toUpperCase(),
                 style: AppTypography.caption.copyWith(
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: colors.onBrand.withValues(alpha: 0.9),
                   letterSpacing: 1,
                 ),
               ),
@@ -345,14 +347,14 @@ class _VirtualCardSurface extends StatelessWidget {
                   Text(
                     'EXP ${card.expiry}',
                     style: AppTypography.caption.copyWith(
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: colors.onBrand.withValues(alpha: 0.9),
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   Text(
                     'CVV ${isRevealed ? card.cvv : '•••'}',
                     style: AppTypography.caption.copyWith(
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: colors.onBrand.withValues(alpha: 0.9),
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -363,31 +365,5 @@ class _VirtualCardSurface extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class PlatformInfo {
-  final bool isAndroid;
-  final bool isIOS;
-  final bool isWeb;
-
-  const PlatformInfo._({
-    this.isAndroid = false,
-    this.isIOS = false,
-    this.isWeb = false,
-  });
-
-  static final PlatformInfo current = _detect();
-
-  static PlatformInfo _detect() {
-    try {
-      return PlatformInfo._(
-        isAndroid: Platform.isAndroid,
-        isIOS: Platform.isIOS,
-      );
-    } on UnsupportedError {
-      // dart:io's Platform isn't available on web
-      return const PlatformInfo._(isWeb: true);
-    }
   }
 }

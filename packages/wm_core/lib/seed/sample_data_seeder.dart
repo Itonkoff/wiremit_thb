@@ -10,6 +10,7 @@ abstract final class SampleDataSeeder {
     return CustomerAccount(
       id: 'cust_rudo_moyo',
       customerName: 'Rudo Moyo',
+      maskedPhoneNumber: '+263 77 *** 4567',
       currency: 'USD',
       balanceCents: 124050, // USD 1,240.50
       card: CardDetails(

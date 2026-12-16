@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 
 class _Palette {
   static const neutral0 = Color(0xFFFFFFFF);
-  static const neutral50 = Color(0xFFF8FAFC);
-  static const neutral400 = Color(0xFF94A3B8);
-  static const neutral600 = Color(0xFF475569);
-  static const neutral900 = Color(0xFF0F172A);
-  static const neutral950 = Color(0xFF090D16);
+  static const neutral50 = Color(0xFFF2F9F9);
+  static const neutral400 = Color(0xFFA4B8BA);
+  static const neutral600 = Color(0xFF42575A);
+  static const neutral900 = Color(0xFF101C1E);
+  static const neutral950 = Color(0xFF0B1416);
 
-  static const blue400 = Color(0xFF60A5FA);
-  static const blue700 = Color(0xFF1D4ED8);
+  static const aqua800 = Color(0xFF085358);
 
   static const red400 = Color(0xFFF87171);
   static const red700 = Color(0xFFB91C1C);
@@ -20,6 +19,9 @@ class _Palette {
 
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
+  // sRGB approximation of PANTONE 14-4812 Aqua Splash (2027).
+  static const brandSeed = Color(0xFF85CED1);
+
   final Color surfaceBackground;
   final Color surfaceCard;
   final Color textPrimary;
@@ -45,7 +47,7 @@ class AppColors extends ThemeExtension<AppColors> {
     surfaceCard: _Palette.neutral0,
     textPrimary: _Palette.neutral900,
     textSecondary: _Palette.neutral600,
-    brandPrimary: _Palette.blue700,
+    brandPrimary: _Palette.aqua800,
     onBrand: _Palette.neutral0,
     statusError: _Palette.red700,
     statusSuccess: _Palette.green700,
@@ -56,7 +58,7 @@ class AppColors extends ThemeExtension<AppColors> {
     surfaceCard: _Palette.neutral900,
     textPrimary: _Palette.neutral50,
     textSecondary: _Palette.neutral400,
-    brandPrimary: _Palette.blue400,
+    brandPrimary: brandSeed,
     onBrand: _Palette.neutral950,
     statusError: _Palette.red400,
     statusSuccess: _Palette.green400,
@@ -69,6 +71,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? textPrimary,
     Color? textSecondary,
     Color? brandPrimary,
+    Color? onBrand,
     Color? statusError,
     Color? statusSuccess,
   }) {

@@ -17,7 +17,7 @@ void main() {
     tester,
   ) async {
     await _pumpApp(tester);
-    final verify = find.text('Verify Identity');
+    final verify = find.text('Start');
     await tester.ensureVisible(verify);
     await tester.tap(verify);
     await tester.pumpAndSettle();
@@ -34,15 +34,31 @@ void main() {
       expect(find.text('Not in Wallet'), findsOneWidget);
 
       await _openWalletSetup(tester);
-      expect(find.text('Confirm your card'), findsOneWidget);
-      expect(find.text('Ending in 4417'), findsOneWidget);
+      expect(find.text("Confirm it's you"), findsOneWidget);
+      expect(find.text('Wiremit Visa ••••  4417'), findsOneWidget);
+      expect(find.text('Rudo Moyo · Expires 08/29'), findsOneWidget);
+      expect(find.text('Demo code 123456 · +263 77 *** 4567'), findsOneWidget);
+      expect(find.text('Resend code in 0:30'), findsOneWidget);
 
-      await _openVerification(tester);
-      expect(find.text('Resend code in 30s'), findsOneWidget);
-
+      final verify = find.widgetWithText(FilledButton, 'Verify and add card');
+      expect(tester.widget<FilledButton>(verify).onPressed, isNull);
       await tester.enterText(find.byType(TextField), '123456');
       await tester.pump();
-      await tester.tap(find.text('Verify Code'));
+      expect(tester.widget<FilledButton>(verify).onPressed, isNull);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text("Confirm it's you"), findsOneWidget);
+
+      await tester.tap(find.text('card terms for digital wallets'));
+      await tester.pumpAndSettle();
+      expect(find.text('Card terms for digital wallets'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+
+      await _acceptTerms(tester);
+      expect(tester.widget<FilledButton>(verify).onPressed, isNotNull);
+      await tester.tap(verify);
       await tester.pump();
       expect(find.text('Adding your card'), findsOneWidget);
 
@@ -53,13 +69,10 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.byType(CardDetailsScreen), findsOneWidget);
-      expect(find.text('In Wallet (demo)'), findsOneWidget);
-      expect(find.text('Add to Wallet'), findsNothing);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('In Wallet (demo)'), findsOneWidget);
-      expect(find.text('Add to Wallet'), findsNothing);
       expect(find.text('Manage'), findsOneWidget);
 
       final prefs = await SharedPreferences.getInstance();
@@ -76,7 +89,7 @@ void main() {
   ) async {
     await _pumpApp(tester);
     await _openWalletSetup(tester);
-    await _openVerification(tester);
+    await _acceptTerms(tester);
 
     await _enterIncorrectCode(tester);
     expect(find.text('Incorrect code. 2 attempts left.'), findsOneWidget);
@@ -84,7 +97,7 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.tap(find.text('Resend code'));
     await tester.pumpAndSettle();
-    expect(find.text('Resend code in 30s'), findsOneWidget);
+    expect(find.text('Resend code in 0:30'), findsOneWidget);
     expect(find.text('Demo code resent.'), findsOneWidget);
 
     await _enterIncorrectCode(tester);
@@ -94,7 +107,7 @@ void main() {
 
     await tester.tap(find.text('Back to Card Details'));
     await tester.pumpAndSettle();
-    expect(find.text('Add to Wallet'), findsOneWidget);
+    expect(find.text('Add to Google Wallet'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Not in Wallet'), findsOneWidget);
@@ -105,11 +118,9 @@ void main() {
   ) async {
     await _pumpApp(tester, walletEligible: false);
     await _openWalletSetup(tester);
-    await tester.tap(find.text('Preview Google Wallet setup'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Card not eligible'), findsOneWidget);
-    expect(find.text('Agree and Continue'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
     expect(find.byType(TextField), findsNothing);
 
     final restored = await AppFlowController.create();
@@ -118,12 +129,16 @@ void main() {
   }, variant: android);
 
   testWidgets(
-    'iOS uses the Apple Wallet preview action',
+    'iOS opens Apple Wallet setup and Cancel returns to Card Details',
     (tester) async {
       await _pumpApp(tester);
-      await _openWalletSetup(tester);
-      expect(find.text('Preview Apple Wallet setup'), findsOneWidget);
-      expect(find.text('Preview Google Wallet setup'), findsNothing);
+      await _openWalletSetup(tester, wallet: 'Apple Wallet');
+      expect(find.text('Add to Apple Wallet'), findsOneWidget);
+      expect(find.text('Add to Google Wallet'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CardDetailsScreen), findsOneWidget);
+      expect(find.byType(AddToWalletScreen), findsNothing);
     },
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),
   );
@@ -159,27 +174,30 @@ Future<void> _pumpApp(WidgetTester tester, {bool walletEligible = true}) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openWalletSetup(WidgetTester tester) async {
-  await tester.tap(find.text('Add to Wallet'));
+Future<void> _openWalletSetup(
+  WidgetTester tester, {
+  String wallet = 'Google Wallet',
+}) async {
+  final manage = find.text('Manage');
+  await tester.ensureVisible(manage);
+  await tester.tap(manage);
   await tester.pumpAndSettle();
   expect(find.byType(CardDetailsScreen), findsOneWidget);
-  await tester.tap(find.text('Add to Wallet'));
+  final addToWallet = find.text('Add to $wallet');
+  await tester.ensureVisible(addToWallet);
+  await tester.tap(addToWallet);
   await tester.pumpAndSettle();
   expect(find.byType(AddToWalletScreen), findsOneWidget);
 }
 
-Future<void> _openVerification(WidgetTester tester) async {
-  await tester.tap(find.text('Preview Google Wallet setup'));
-  await tester.pumpAndSettle();
-  expect(find.text('Wallet terms'), findsOneWidget);
-  await tester.tap(find.text('Agree and Continue'));
-  await tester.pumpAndSettle();
-  expect(find.text('Verify your card'), findsOneWidget);
+Future<void> _acceptTerms(WidgetTester tester) async {
+  await tester.tap(find.byType(Checkbox));
+  await tester.pump();
 }
 
 Future<void> _enterIncorrectCode(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField), '999999');
   await tester.pump();
-  await tester.tap(find.text('Verify Code'));
+  await tester.tap(find.text('Verify and add card'));
   await tester.pumpAndSettle();
 }

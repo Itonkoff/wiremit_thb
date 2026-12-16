@@ -15,6 +15,7 @@
 class CustomerAccount {
   final String id;
   final String customerName;
+  final String? maskedPhoneNumber;
   final String currency;
   final int balanceCents;
   final CardDetails card;
@@ -22,6 +23,7 @@ class CustomerAccount {
   const CustomerAccount({
     required this.id,
     required this.customerName,
+    this.maskedPhoneNumber,
     required this.currency,
     required this.balanceCents,
     required this.card,

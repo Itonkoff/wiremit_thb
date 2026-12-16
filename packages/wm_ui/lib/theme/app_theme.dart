@@ -10,10 +10,12 @@ abstract final class AppTheme {
     return ThemeData(
       brightness: brightness,
       scaffoldBackgroundColor: colors.surfaceBackground,
-      fontFamily: 'packages/my_package/Poppins',
+      fontFamily: AppTypography.fontFamily,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: colors.brandPrimary,
+        seedColor: AppColors.brandSeed,
         brightness: brightness,
+        primary: colors.brandPrimary,
+        onPrimary: colors.onBrand,
         surface: colors.surfaceBackground,
         error: colors.statusError,
       ),

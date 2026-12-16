@@ -1,16 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:wm_core/wm_core.dart';
 import 'package:wm_ui/wm_ui.dart';
 
+import '../../core/platform_info.dart';
 import '../../core/state/app_flow_scope.dart';
 
 enum _WalletStep {
-  summary,
-  terms,
   verification,
   adding,
   added,
@@ -20,9 +18,16 @@ enum _WalletStep {
 }
 
 class AddToWalletScreen extends StatefulWidget {
-  const AddToWalletScreen({super.key, required this.card});
+  const AddToWalletScreen({
+    super.key,
+    required this.card,
+    this.cardholderName,
+    this.maskedPhoneNumber,
+  });
 
   final CardDetails card;
+  final String? cardholderName;
+  final String? maskedPhoneNumber;
 
   @override
   State<AddToWalletScreen> createState() => _AddToWalletScreenState();
@@ -34,42 +39,38 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
   static const _maxAttempts = 3;
 
   final _codeController = TextEditingController();
-  _WalletStep _step = _WalletStep.summary;
+  final _codeFocusNode = FocusNode();
+  late _WalletStep _step;
   Timer? _resendTimer;
-  int? _secondsUntilResend;
+  int _secondsUntilResend = _resendSeconds;
   int _wrongAttempts = 0;
   String? _codeError;
   bool _codeResent = false;
+  bool _termsAccepted = false;
 
-  String? get _platformWalletName =>
-      switch (kIsWeb ? null : defaultTargetPlatform) {
-        TargetPlatform.iOS => 'Apple Wallet',
-        TargetPlatform.android => 'Google Wallet',
-        _ => null,
-      };
+  bool get _canVerify =>
+      _step == _WalletStep.verification &&
+      _termsAccepted &&
+      _codeController.text.length == _demoCode.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _step = widget.card.walletEligible
+        ? _WalletStep.verification
+        : _WalletStep.ineligible;
+    if (_step == _WalletStep.verification) _startResendTimer();
+  }
 
   @override
   void dispose() {
     _resendTimer?.cancel();
     _codeController.dispose();
+    _codeFocusNode.dispose();
     super.dispose();
   }
 
-  void _showTerms() {
-    setState(() {
-      _step = widget.card.walletEligible
-          ? _WalletStep.terms
-          : _WalletStep.ineligible;
-    });
-  }
-
-  void _acceptTerms() {
-    setState(() => _step = _WalletStep.verification);
-    if (_secondsUntilResend == null) _startResendTimer();
-  }
-
   void _startResendTimer() {
-    setState(() => _secondsUntilResend = _resendSeconds);
     _resendTimer?.cancel();
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       final remaining = (_resendSeconds - timer.tick).clamp(0, _resendSeconds);
@@ -81,28 +82,28 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
   void _resendCode() {
     if (_secondsUntilResend != 0) return;
     _codeController.clear();
-    _codeError = null;
-    _codeResent = true;
+    setState(() {
+      _codeError = null;
+      _codeResent = true;
+      _secondsUntilResend = _resendSeconds;
+    });
     _startResendTimer();
   }
 
   Future<void> _verifyCode() async {
-    final code = _codeController.text;
-    if (_step != _WalletStep.verification || code.length != _demoCode.length) {
-      return;
-    }
+    if (!_canVerify) return;
 
+    final code = _codeController.text;
+    _codeController.clear();
     if (code == _demoCode) {
-      FocusScope.of(context).unfocus();
-      _codeController.clear();
+      _codeFocusNode.unfocus();
       await _addCard();
       return;
     }
 
     final attemptsLeft = _maxAttempts - ++_wrongAttempts;
-    _codeController.clear();
     if (attemptsLeft == 0) {
-      FocusScope.of(context).unfocus();
+      _codeFocusNode.unfocus();
       _resendTimer?.cancel();
       setState(() => _step = _WalletStep.tooManyAttempts);
       return;
@@ -131,74 +132,66 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
     }
   }
 
-  void _goBack(bool didPop, void result) {
-    if (didPop) return;
-    switch (_step) {
-      case _WalletStep.terms:
-        setState(() => _step = _WalletStep.summary);
-      case _WalletStep.verification:
-        FocusScope.of(context).unfocus();
-        setState(() => _step = _WalletStep.terms);
-      default:
-        break;
-    }
+  Future<void> _showTerms() async {
+    _codeFocusNode.unfocus();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Card terms for digital wallets'),
+        content: const Text(
+          'These are the terms and conditions for adding your card to a digital wallet.',
+        ),
+        actions: [
+          AppButton.text(
+            label: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final stepNumber = switch (_step) {
-      _WalletStep.summary => 1,
-      _WalletStep.terms => 2,
-      _WalletStep.verification => 3,
-      _ => null,
-    };
-    final action = _buildAction();
+    final walletName = PlatformInfo.current.walletName;
+    final title = walletName == null ? 'Add to Wallet' : 'Add to $walletName';
 
     return PopScope<void>(
-      canPop: switch (_step) {
-        _WalletStep.terms ||
-        _WalletStep.verification ||
-        _WalletStep.adding => false,
-        _ => true,
-      },
-      onPopInvokedWithResult: _goBack,
+      canPop: _step != _WalletStep.adding,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text('Add to Wallet', style: AppTypography.titleMedium),
-          backgroundColor: colors.surfaceBackground,
-          automaticallyImplyLeading: false,
-          leading: _step == _WalletStep.adding
-              ? null
-              : BackButton(onPressed: () => Navigator.of(context).maybePop()),
-        ),
+        backgroundColor: colors.surfaceCard,
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: ListView(
-                      key: ValueKey(_step),
-                      padding: AppSpacing.pagePadding,
-                      children: [
-                        if (stepNumber != null) ...[
-                          AppStepIndicator(
-                            totalSteps: 3,
-                            currentStep: stepNumber,
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                        ],
-                        ..._buildStep(context),
-                      ],
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 22,
+                      color: colors.textPrimary,
                     ),
-                  ),
-                  if (action != null)
-                    Padding(padding: AppSpacing.pagePadding, child: action),
-                ],
-              ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: AppTypography.titleMedium.copyWith(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                ..._buildStep(walletName),
+                const Spacer(),
+                const SizedBox(height: AppSpacing.lg),
+                ..._buildActions(),
+              ],
             ),
           ),
         ),
@@ -206,69 +199,48 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
     );
   }
 
-  List<Widget> _buildStep(BuildContext context) {
+  List<Widget> _buildStep(String? walletName) {
     final colors = context.colors;
-    final walletName = _platformWalletName ?? 'your digital wallet';
 
     return switch (_step) {
-      _WalletStep.summary => [
-        _heading('Confirm your card'),
-        _description('Review the card you want to add to $walletName.'),
-        const SizedBox(height: AppSpacing.lg),
-        _cardSummary(),
-        const SizedBox(height: AppSpacing.md),
-        _description('This demo simulates wallet setup on this device.'),
-      ],
-      _WalletStep.terms => [
-        _heading('Wallet terms'),
-        _description('Review the terms for this demo before continuing.'),
-        const SizedBox(height: AppSpacing.lg),
-        AppCardTile(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _description('This setup uses your sample Wiremit card.'),
-              const SizedBox(height: AppSpacing.sm),
-              _description('Verification uses a demo code shown in the app.'),
-              const SizedBox(height: AppSpacing.sm),
-              _description('Your wallet status is saved locally in Wiremit.'),
-            ],
-          ),
-        ),
-      ],
       _WalletStep.verification => [
-        _heading('Verify your card'),
-        _description('Enter the 6-digit demo code $_demoCode.'),
+        _cardSummary(),
         const SizedBox(height: AppSpacing.lg),
-        TextField(
-          controller: _codeController,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(_demoCode.length),
-          ],
-          onChanged: (_) => setState(() => _codeError = null),
-          onSubmitted: (_) => _verifyCode(),
-          style: AppTypography.headingMedium.copyWith(letterSpacing: 6),
-          decoration: InputDecoration(
-            labelText: 'Verification code',
-            border: const OutlineInputBorder(),
-            errorText: _codeError,
+        _heading("Confirm it's you"),
+        const SizedBox(height: AppSpacing.xxs),
+        _description(
+          ['Demo code $_demoCode', ?widget.maskedPhoneNumber].join(' · '),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: _VerificationCodeField(
+            controller: _codeController,
+            focusNode: _codeFocusNode,
+            length: _demoCode.length,
+            hasError: _codeError != null,
+            onChanged: (_) => setState(() => _codeError = null),
+            onSubmitted: (_) => _verifyCode(),
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: AppButton.text(
-            label: _secondsUntilResend == 0
-                ? 'Resend code'
-                : 'Resend code in ${_secondsUntilResend}s',
-            onPressed: _secondsUntilResend == 0 ? _resendCode : null,
+        if (_codeError case final error?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: AppTypography.caption.copyWith(color: colors.statusError),
+            ),
           ),
-        ),
+        ],
+        _buildResend(),
         if (_codeResent)
-          Semantics(liveRegion: true, child: _description('Demo code resent.')),
+          Semantics(
+            liveRegion: true,
+            child: _description('Demo code resent.', align: TextAlign.center),
+          ),
+        const SizedBox(height: AppSpacing.xs),
+        _buildTermsAgreement(),
       ],
       _WalletStep.adding => [
         const SizedBox(height: AppSpacing.xl),
@@ -302,7 +274,7 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
       _WalletStep.ineligible => [
         _outcome(
           'Card not eligible',
-          '${widget.card.displayTitle} can’t be added to $walletName.',
+          '${widget.card.displayTitle} can’t be added to ${walletName ?? 'your digital wallet'}.',
           icon: Icons.credit_card_off_outlined,
           color: colors.statusError,
         ),
@@ -318,59 +290,164 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
     };
   }
 
-  Widget? _buildAction() {
+  Widget _buildResend() {
+    final colors = context.colors;
+    final seconds = _secondsUntilResend.toString().padLeft(2, '0');
+    return Center(
+      child: TextButton(
+        onPressed: _secondsUntilResend == 0 ? _resendCode : null,
+        style: TextButton.styleFrom(
+          foregroundColor: colors.brandPrimary,
+          disabledForegroundColor: colors.textSecondary,
+          textStyle: AppTypography.caption,
+        ),
+        child: Text(
+          _secondsUntilResend == 0
+              ? 'Resend code'
+              : 'Resend code in 0:$seconds',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTermsAgreement() {
+    final colors = context.colors;
+    final textStyle = AppTypography.caption.copyWith(color: colors.textPrimary);
+    return Row(
+      children: [
+        Semantics(
+          label: 'Agree to the card terms for digital wallets',
+          child: Checkbox(
+            value: _termsAccepted,
+            onChanged: (accepted) =>
+                setState(() => _termsAccepted = accepted ?? false),
+          ),
+        ),
+        Expanded(
+          child: Wrap(
+            spacing: AppSpacing.xxs,
+            children: [
+              Text('I agree to the', style: textStyle),
+              InkWell(
+                onTap: _showTerms,
+                child: Text(
+                  'card terms for digital wallets',
+                  style: textStyle.copyWith(
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildActions() {
+    final colors = context.colors;
+    final close = Navigator.of(context).pop<void>;
     return switch (_step) {
-      _WalletStep.summary => AppButton.primary(
-        label: switch (_platformWalletName) {
-          null => 'Preview wallet setup',
-          final name => 'Preview $name setup',
-        },
-        onPressed: _showTerms,
-      ),
-      _WalletStep.terms => AppButton.primary(
-        label: 'Agree and Continue',
-        onPressed: _acceptTerms,
-      ),
-      _WalletStep.verification => AppButton.primary(
-        label: 'Verify Code',
-        onPressed: _codeController.text.length == _demoCode.length
-            ? _verifyCode
-            : null,
-      ),
-      _WalletStep.adding => null,
-      _WalletStep.saveFailed => AppButton.primary(
-        label: 'Try Again',
-        onPressed: _addCard,
-      ),
-      _ => AppButton.primary(
-        label: _step == _WalletStep.added ? 'Done' : 'Back to Card Details',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
+      _WalletStep.verification => [
+        FilledButton(
+          onPressed: _canVerify ? _verifyCode : null,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            shape: const StadiumBorder(),
+            backgroundColor: colors.brandPrimary,
+            foregroundColor: colors.onBrand,
+            disabledBackgroundColor: colors.textPrimary.withValues(alpha: 0.14),
+            disabledForegroundColor: colors.textSecondary,
+            textStyle: AppTypography.labelMedium,
+          ),
+          child: const Text('Verify and add card'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          child: TextButton(
+            onPressed: close,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              textStyle: AppTypography.labelMedium.copyWith(
+                decoration: TextDecoration.underline,
+              ),
+            ),
+            child: const Text('Cancel'),
+          ),
+        ),
+      ],
+      _WalletStep.adding => [],
+      _WalletStep.saveFailed => [
+        AppButton.primary(label: 'Try Again', onPressed: _addCard),
+      ],
+      _ => [
+        AppButton.primary(
+          label: _step == _WalletStep.added ? 'Done' : 'Back to Card Details',
+          onPressed: close,
+        ),
+      ],
     };
   }
 
-  Widget _cardSummary() => AppCardTile(
-    child: AppListRow(
-      title: widget.card.label,
-      subtitle: 'Ending in ${widget.card.last4}',
-      leadingIcon: Icons.credit_card_outlined,
-    ),
-  );
+  Widget _cardSummary() {
+    final colors = context.colors;
+    final card = widget.card;
+    return AppCardTile(
+      padding: EdgeInsets.zero,
+      child: ColoredBox(
+        color: colors.textSecondary.withValues(alpha: 0.08),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 60,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: colors.textPrimary,
+                  borderRadius: AppRadius.borderSm,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${card.label} ${card.displayTitleCardNumber}',
+                      style: AppTypography.labelMedium.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    _description(
+                      [
+                        ?widget.cardholderName,
+                        'Expires ${card.expiry}',
+                      ].join(' · '),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _heading(String text, {TextAlign? align}) => Text(
     text,
     textAlign: align,
     style: AppTypography.headingMedium.copyWith(
-      color: context.colors.textPrimary,
+      color: context.colors.brandPrimary,
     ),
   );
 
   Widget _description(String text, {TextAlign? align}) => Text(
     text,
     textAlign: align,
-    style: AppTypography.bodyMedium.copyWith(
-      color: context.colors.textSecondary,
-    ),
+    style: AppTypography.caption.copyWith(color: context.colors.textSecondary),
   );
 
   Widget _outcome(
@@ -395,6 +472,118 @@ class _AddToWalletScreenState extends State<AddToWalletScreen> {
           const SizedBox(height: AppSpacing.xs),
           _description(description, align: TextAlign.center),
         ],
+      ),
+    );
+  }
+}
+
+class _VerificationCodeField extends StatelessWidget {
+  const _VerificationCodeField({
+    required this.controller,
+    required this.focusNode,
+    required this.length,
+    required this.hasError,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final int length;
+  final bool hasError;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    // One editable field accepts typing, paste, and autofill for all six slots.
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        ExcludeSemantics(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([controller, focusNode]),
+            builder: (context, _) {
+              final value = controller.value;
+              final activeSlot = value.selection.extentOffset.clamp(
+                0,
+                length - 1,
+              );
+              return Row(
+                spacing: AppSpacing.xs,
+                children: [
+                  for (var index = 0; index < length; index++)
+                    Expanded(
+                      child: _buildSlot(
+                        colors,
+                        digit: index < value.text.length
+                            ? value.text[index]
+                            : '',
+                        focused: focusNode.hasFocus && index == activeSlot,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        Positioned.fill(
+          child: Semantics(
+            label: 'Verification code',
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              autocorrect: false,
+              enableSuggestions: false,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(length),
+              ],
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+              style: const TextStyle(color: Colors.transparent),
+              showCursor: false,
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                filled: false,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSlot(
+    AppColors colors, {
+    required String digit,
+    required bool focused,
+  }) {
+    final borderColor = switch ((hasError, focused, digit.isEmpty)) {
+      (true, _, _) => colors.statusError,
+      (_, true, _) => colors.brandPrimary,
+      (_, _, false) => colors.textPrimary,
+      _ => colors.textSecondary.withValues(alpha: 0.36),
+    };
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.borderSm,
+        border: Border.all(
+          color: borderColor,
+          width: focused || digit.isNotEmpty ? 2 : 1,
+        ),
+      ),
+      child: Text(
+        digit,
+        style: AppTypography.headingMedium.copyWith(color: colors.textPrimary),
       ),
     );
   }
