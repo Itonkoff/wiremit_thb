@@ -1,17 +1,26 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wm_core/wm_core.dart';
 
 class DashboardController extends ChangeNotifier {
   static const _hideBalanceKey = 'dashboard_hide_balance';
+  static const _recentActivityLimit = 15;
 
   final AccountRepository _repository;
   final SharedPreferences _prefs;
 
-  bool _isLoading = true;
+  bool _isLoading = false;
   String? _errorMessage;
   CustomerAccount? _account;
-  List<ActivityItem> _recentActivity = const [];
+  ActivityPage _activityPage = const ActivityPage(
+    items: [],
+    totalCount: 0,
+    hasMore: false,
+  );
+  bool _isLoadingAllActivity = false;
+  bool _isShowingAllActivity = false;
   bool _isBalanceHidden = false;
 
   DashboardController._({
@@ -42,24 +51,31 @@ class DashboardController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   CustomerAccount? get account => _account;
-  List<ActivityItem> get recentActivity => _recentActivity;
+  List<ActivityItem> get activity => _activityPage.items;
+  bool get hasMoreActivity => _activityPage.hasMore;
+  bool get isLoadingAllActivity => _isLoadingAllActivity;
+  bool get isShowingAllActivity => _isShowingAllActivity;
   bool get isBalanceHidden => _isBalanceHidden;
 
   Future<void> load({bool isRefresh = false}) async {
+    if (_isLoading || _isLoadingAllActivity) return;
+
+    _isLoading = true;
     if (!isRefresh) {
-      _isLoading = true;
       _errorMessage = null;
-      notifyListeners();
     }
+    notifyListeners();
 
     try {
       final results = await Future.wait([
         _repository.getAccount(),
-        _repository.getActivity(offset: 0, limit: 15),
+        _isShowingAllActivity
+            ? _getAllActivity()
+            : _repository.getActivity(limit: _recentActivityLimit),
       ]);
 
       _account = results[0] as CustomerAccount;
-      _recentActivity = (results[1] as ActivityPage).items;
+      _activityPage = results[1] as ActivityPage;
       _errorMessage = null;
     } catch (e) {
       _errorMessage = 'Unable to load your account details. Please try again.';
@@ -67,6 +83,41 @@ class DashboardController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<bool> showAllActivity() async {
+    if (_isLoading || _isLoadingAllActivity || !hasMoreActivity) return true;
+
+    _isLoadingAllActivity = true;
+    notifyListeners();
+    try {
+      _activityPage = await _getAllActivity();
+      _isShowingAllActivity = true;
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _isLoadingAllActivity = false;
+      notifyListeners();
+    }
+  }
+
+  Future<ActivityPage> _getAllActivity() async {
+    var page = await _repository.getActivity(
+      limit: max(_recentActivityLimit, _activityPage.totalCount),
+    );
+    if (!page.hasMore) return page;
+
+    final items = [...page.items];
+    while (page.hasMore) {
+      page = await _repository.getActivity(
+        offset: items.length,
+        limit: page.totalCount - items.length,
+      );
+      items.addAll(page.items);
+    }
+
+    return ActivityPage(items: items, totalCount: items.length, hasMore: false);
   }
 
   Future<void> toggleBalanceVisibility() async {

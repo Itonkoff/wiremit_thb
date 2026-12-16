@@ -111,60 +111,99 @@ class DashboardScreen extends StatelessWidget {
       color: colors.brandPrimary,
       backgroundColor: colors.surfaceCard,
       onRefresh: () => controller.load(isRefresh: true),
-      child: ListView(
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: AppSpacing.pagePadding,
-        children: [
-          // Balance & Card Summary Tile
-          _BalanceCard(
-            account: account,
-            isHidden: controller.isBalanceHidden,
-            onToggleVisibility: controller.toggleBalanceVisibility,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          const _IdentityVerificationCard(),
-          const SizedBox(height: AppSpacing.md),
-          _YourCardCard(account: account),
-          const SizedBox(height: AppSpacing.xl),
-
-          // Recent Activity Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Recent Activity',
-                style: AppTypography.headingMedium.copyWith(
-                  color: colors.textPrimary,
-                ),
-              ),
-              if (onViewAllActivity != null)
-                AppButton.text(label: 'See All', onPressed: onViewAllActivity),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Activity List Card
-          AppCardTile(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            ),
-            child: Column(
-              children: [
-                for (int i = 0; i < controller.recentActivity.length; i++) ...[
-                  _ActivityRowTile(item: controller.recentActivity[i]),
-                  if (i < controller.recentActivity.length - 1)
-                    Divider(
-                      height: 1,
-                      color: colors.textSecondary.withValues(alpha: 0.12),
+        slivers: [
+          SliverPadding(
+            padding: AppSpacing.pagePadding,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList.list(
+                  children: [
+                    // Balance & Card Summary Tile
+                    _BalanceCard(
+                      account: account,
+                      isHidden: controller.isBalanceHidden,
+                      onToggleVisibility: controller.toggleBalanceVisibility,
                     ),
-                ],
+                    const SizedBox(height: AppSpacing.md),
+                    const _IdentityVerificationCard(),
+                    const SizedBox(height: AppSpacing.md),
+                    _YourCardCard(account: account),
+                    const SizedBox(height: AppSpacing.xl),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            controller.isShowingAllActivity
+                                ? 'All Activity'
+                                : 'Recent Activity',
+                            style: AppTypography.headingMedium.copyWith(
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (onViewAllActivity != null ||
+                            controller.hasMoreActivity) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          AppButton.text(
+                            label: 'See All',
+                            isLoading: controller.isLoadingAllActivity,
+                            onPressed:
+                                onViewAllActivity ??
+                                (controller.isLoading
+                                    ? null
+                                    : () => _showAllActivity(context)),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                ),
+                DecoratedSliver(
+                  decoration: ShapeDecoration(
+                    color: colors.surfaceCard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.borderMd,
+                      side: BorderSide(
+                        color: colors.textSecondary.withValues(alpha: 0.16),
+                      ),
+                    ),
+                  ),
+                  sliver: SliverPadding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount: controller.activity.length,
+                      itemBuilder: (_, index) =>
+                          _ActivityRowTile(item: controller.activity[index]),
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        color: colors.textSecondary.withValues(alpha: 0.12),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showAllActivity(BuildContext context) async {
+    final loaded = await controller.showAllActivity();
+    if (!loaded && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to load all activity. Try again.'),
+        ),
+      );
+    }
   }
 }
 
@@ -277,7 +316,7 @@ class _BalanceCard extends StatelessWidget {
                     '${account.currency} ••••••',
                     key: const ValueKey('hidden'),
                     style: AppTypography.headingLarge.copyWith(
-                      color: colors.textPrimary,
+                      color: colors.brandPrimary,
                       letterSpacing: 2,
                     ),
                   )
@@ -286,6 +325,7 @@ class _BalanceCard extends StatelessWidget {
                     currencySymbol: '${account.currency} ',
                     amount: account.formattedBalance,
                     size: AmountSize.large,
+                    color: colors.brandPrimary,
                   ),
           ),
           const SizedBox(height: AppSpacing.lg),

@@ -42,7 +42,7 @@ class AppAmountDisplay extends StatelessWidget {
             style: tabularStyle.copyWith(
               fontSize: (baseStyle.fontSize ?? 16) * 0.72,
               fontWeight: FontWeight.w500,
-              color: colors.textSecondary,
+              color: colors.brandPrimary,
             ),
           ),
           TextSpan(text: amount, style: tabularStyle),

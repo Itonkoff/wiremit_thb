@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:wm_ui/components/app_card_settings.dart';
 import 'package:wm_ui/wm_ui.dart';
 import 'package:wm_core/wm_core.dart';
 import '../../core/security/card_security_service.dart';
 import '../../core/state/app_flow_scope.dart';
 import 'add_to_wallet_screen.dart';
+import 'dart:io' show Platform;
 
 class CardDetailsScreen extends StatefulWidget {
   final CustomerAccount account;
@@ -125,15 +127,6 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
     }
   }
 
-  Future<void> _copyCardNumber() async {
-    // Copies directly from model without logging anywhere
-    await Clipboard.setData(ClipboardData(text: widget.account.card.fullPan));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Card number copied to clipboard.')),
-    );
-  }
-
   void _openWalletSetup() {
     _hideDetails();
     final onContinue = widget.onContinueToConfirm;
@@ -154,6 +147,7 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
     final colors = context.colors;
     final isWalletReady = context.flowState.isWalletReady;
     final card = widget.account.card;
+    final platform = PlatformInfo.current;
 
     return Stack(
       children: [
@@ -162,7 +156,7 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
             backgroundColor: colors.surfaceBackground,
             elevation: 0,
             title: Text(
-              'Card Details',
+              'Your Card',
               style: AppTypography.titleMedium.copyWith(
                 color: colors.textPrimary,
               ),
@@ -180,159 +174,49 @@ class _CardDetailsScreenState extends State<CardDetailsScreen>
                         account: widget.account,
                         isRevealed: _isRevealed,
                         isWalletReady: isWalletReady,
+                        isAuthenticating: _isAuthenticating,
+                        onToggleReveal: _onToggleReveal,
                       ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Biometric Reveal Control + 30s Countdown Banner
-                      AppCardTile(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _isRevealed
-                                  ? Icons.lock_open_rounded
-                                  : Icons.fingerprint_rounded,
-                              color: colors.brandPrimary,
+                      const SizedBox(height: AppSpacing.lg),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CircleActionButton(
+                              icon: Icons.ac_unit,
+                              label: 'Freeze',
+                              onTap: () => debugPrint('Freeze'),
                             ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _isRevealed
-                                        ? 'Details visible'
-                                        : 'Card details hidden',
-                                    style: AppTypography.labelMedium.copyWith(
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    _isRevealed
-                                        ? 'Auto-hiding in ${_secondsRemaining}s'
-                                        : 'Unlock with biometrics to view number & CVV',
-                                    style: AppTypography.caption.copyWith(
-                                      color: colors.textSecondary,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          ),
+                          // Expanded(
+                          //   child: CircleActionButton(
+                          //     icon: Icons.crop_square_rounded,
+                          //     label: 'Show details',
+                          //     onTap: () => debugPrint('Show details'),
+                          //   ),
+                          // ),
+                          Expanded(
+                            child: CircleActionButton(
+                              icon: Icons.speed,
+                              label: 'Limits',
+                              onTap: () => debugPrint('Limits'),
                             ),
-                            AppButton.secondary(
-                              label: _isRevealed ? 'Hide' : 'Show Details',
-                              isLoading: _isAuthenticating,
-                              onPressed: _onToggleReveal,
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      // Card Metadata Rows
-                      Text(
-                        'Card Information',
-                        style: AppTypography.headingMedium.copyWith(
-                          color: colors.textPrimary,
-                        ),
+                      const SizedBox(height: AppSpacing.lg),
+                      AppButton.primary(
+                        label: platform.isIOS
+                            ? 'Add to Apple Wallet'
+                            : platform.isAndroid
+                            ? 'Add to Google Wallet'
+                            : 'Wallet unavailable on web',
+                        icon: Icons.account_balance_wallet_outlined,
+                        onPressed: _openWalletSetup,
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      AppCardTile(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                          vertical: AppSpacing.xs,
-                        ),
-                        child: Column(
-                          children: [
-                            AppListRow(
-                              title: 'Cardholder Name',
-                              subtitle: widget.account.customerName,
-                              leadingIcon: Icons.person_outline_rounded,
-                            ),
-                            Divider(
-                              height: 1,
-                              color: colors.textSecondary.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                            AppListRow(
-                              title: 'Card Number',
-                              subtitle: _isRevealed
-                                  ? card.formattedFullPan
-                                  : card.maskedPan,
-                              leadingIcon: Icons.credit_card_outlined,
-                              trailing: _isRevealed
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.copy_rounded,
-                                        size: 18,
-                                      ),
-                                      tooltip: 'Copy card number',
-                                      onPressed: _copyCardNumber,
-                                    )
-                                  : null,
-                            ),
-                            Divider(
-                              height: 1,
-                              color: colors.textSecondary.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                            AppListRow(
-                              title: 'Expiry Date',
-                              subtitle: card.expiry,
-                              leadingIcon: Icons.calendar_today_outlined,
-                            ),
-                            Divider(
-                              height: 1,
-                              color: colors.textSecondary.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                            AppListRow(
-                              title: 'Security Code (CVV)',
-                              subtitle: _isRevealed ? card.cvv : '•••',
-                              leadingIcon: Icons.shield_outlined,
-                            ),
-                          ],
-                        ),
-                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      CardSettings(),
                     ],
                   ),
-                ),
-                Padding(
-                  padding: AppSpacing.pagePadding,
-                  child: isWalletReady
-                      ? AppCardTile(
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.check_circle_rounded,
-                                color: colors.statusSuccess,
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  'Wallet setup is complete for this demo card.',
-                                  style: AppTypography.bodyMedium.copyWith(
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : AppButton.primary(
-                          label: 'Add to Wallet',
-                          icon: Icons.account_balance_wallet_outlined,
-                          expand: true,
-                          onPressed: _openWalletSetup,
-                        ),
                 ),
               ],
             ),
@@ -373,15 +257,22 @@ class _VirtualCardSurface extends StatelessWidget {
   final CustomerAccount account;
   final bool isRevealed;
   final bool isWalletReady;
+  final bool isAuthenticating;
+  final Future<void> Function() onToggleReveal;
+
   const _VirtualCardSurface({
     required this.account,
     required this.isRevealed,
     required this.isWalletReady,
+    required this.isAuthenticating,
+    required this.onToggleReveal,
   });
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final card = account.card;
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -398,19 +289,30 @@ class _VirtualCardSurface extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                card.label,
+                'wiremit VISA',
                 style: AppTypography.titleMedium.copyWith(color: Colors.white),
               ),
-              AppStatusChip(
-                label: isWalletReady ? 'In Wallet (demo)' : 'Not in Wallet',
-                status: isWalletReady ? AppStatus.success : AppStatus.neutral,
+
+              // AppButton.primary(
+              //   label: isRevealed ? 'Hide' : 'Show Details',
+              //   isLoading: isAuthenticating,
+              //   onPressed: onToggleReveal,
+              // ),
+              IconButton(
+                onPressed: onToggleReveal,
+                tooltip: isRevealed ? 'Show balance' : 'Hide balance',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isRevealed
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
@@ -461,5 +363,31 @@ class _VirtualCardSurface extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class PlatformInfo {
+  final bool isAndroid;
+  final bool isIOS;
+  final bool isWeb;
+
+  const PlatformInfo._({
+    this.isAndroid = false,
+    this.isIOS = false,
+    this.isWeb = false,
+  });
+
+  static final PlatformInfo current = _detect();
+
+  static PlatformInfo _detect() {
+    try {
+      return PlatformInfo._(
+        isAndroid: Platform.isAndroid,
+        isIOS: Platform.isIOS,
+      );
+    } on UnsupportedError {
+      // dart:io's Platform isn't available on web
+      return const PlatformInfo._(isWeb: true);
+    }
   }
 }

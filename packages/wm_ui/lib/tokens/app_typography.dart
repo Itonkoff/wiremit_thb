@@ -32,6 +32,20 @@ abstract final class AppTypography {
     letterSpacing: 0.1,
   );
 
+  static final labelSmall = _base.copyWith(
+    fontSize: 12,
+    height: 1.35,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.2,
+  );
+
+  static final labelXSmall = _base.copyWith(
+    fontSize: 11,
+    height: 1.3,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.3,
+  );
+
   // Body Copy (Regular - w400)
   static final bodyLarge = _base.copyWith(
     fontSize: 16,
