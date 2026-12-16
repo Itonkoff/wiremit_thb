@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:liveness_flutter/liveness_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wiremit_thb/core/state/app_flow_controller.dart';
 import 'package:wiremit_thb/core/state/app_flow_scope.dart';
@@ -17,11 +19,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'Retakes both photos and requires the declaration before submission',
+    'Requires a successful liveness check for each selfie and a declaration before submission',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final flow = await AppFlowController.create();
       final camera = _TestPhotoCapture();
+      late Future<void> Function(LivenessResult) completeLiveness;
       addTearDown(flow.dispose);
       tester.view.physicalSize = const Size(360, 880);
       tester.view.devicePixelRatio = 1;
@@ -38,8 +41,13 @@ void main() {
                 body: TextButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) =>
-                          IdentityVerificationScreen(photoCapture: camera),
+                      builder: (_) => IdentityVerificationScreen(
+                        photoCapture: camera,
+                        livenessBuilder: (onResult) {
+                          completeLiveness = onResult;
+                          return const Text('Camera check in progress');
+                        },
+                      ),
                     ),
                   ),
                   child: const Text('Open verification'),
@@ -60,7 +68,34 @@ void main() {
       await _tap(tester, 'Continue');
       expect(find.text('Liveness check'), findsOneWidget);
       expect(_continueButton(tester).onPressed, isNull);
-      await _tap(tester, 'Take selfie');
+      await _tap(tester, 'Start check');
+      expect(_continueButton(tester).onPressed, isNull);
+      final failure = _livenessResult(success: false);
+      await completeLiveness(failure);
+      await tester.pumpAndSettle();
+      expect(_continueButton(tester).onPressed, isNull);
+      expect(camera.securedSelfies, isEmpty);
+      expect(failure.images.single.bytes, [0]);
+
+      await _tap(tester, 'Start check');
+      final cancelledAttempt = completeLiveness;
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await cancelledAttempt(_livenessResult(success: true));
+      expect(_continueButton(tester).onPressed, isNull);
+      expect(camera.securedSelfies, isEmpty);
+
+      await _tap(tester, 'Start check');
+      await completeLiveness(
+        _livenessResult(success: true, includeImage: false),
+      );
+      await tester.pumpAndSettle();
+      expect(_continueButton(tester).onPressed, isNull);
+
+      await _tap(tester, 'Start check');
+      await completeLiveness(_livenessResult(success: true));
+      await tester.pumpAndSettle();
+      expect(_continueButton(tester).onPressed, isNotNull);
       await _tap(tester, 'Continue');
       expect(find.text('Review and submit'), findsOneWidget);
       expect(find.byType(RawImage), findsNWidgets(2));
@@ -79,12 +114,15 @@ void main() {
       await _tap(tester, 'Retake document photo');
       expect(_submitButton(tester).onPressed, isNull);
       await _tap(tester, 'Retake selfie', scrollDelta: 150);
+      expect(_continueButton(tester).onPressed, isNull);
+      await completeLiveness(_livenessResult(success: true));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Continue');
       expect(camera.captured, [
         IdentityPhotoKind.document,
-        IdentityPhotoKind.selfie,
         IdentityPhotoKind.document,
-        IdentityPhotoKind.selfie,
       ]);
+      expect(camera.securedSelfies, [2, 4]);
       expect(camera.previewedPhotos, containsAll([3, 4]));
       expect(flow.value.identityStatus, IdentityStatus.unverified);
 
@@ -141,6 +179,31 @@ void main() {
   );
 }
 
+LivenessResult _livenessResult({
+  required bool success,
+  bool includeImage = true,
+}) {
+  final now = DateTime.now();
+  return LivenessResult(
+    success: success,
+    completedActions: success
+        ? [LivenessAction.blink, LivenessAction.lookLeft]
+        : [],
+    failureReason: success ? null : LivenessFailureReason.actionTimeout,
+    images: [
+      if (includeImage)
+        CapturedImage(
+          bytes: Uint8List.fromList([42]),
+          action: null,
+          timestampMs: 0,
+          kind: CaptureKind.reference,
+        ),
+    ],
+    startedAt: now,
+    finishedAt: now,
+  );
+}
+
 FilledButton _continueButton(WidgetTester tester) =>
     tester.widget(find.widgetWithText(FilledButton, 'Continue'));
 
@@ -163,6 +226,8 @@ Future<void> _tap(
 class _TestPhotoCapture extends IdentityPhotoCapture {
   final captured = <IdentityPhotoKind>[];
   final previewedPhotos = <int>[];
+  final securedSelfies = <int>[];
+  int _photoNumber = 0;
   bool cancelNextCapture = false;
   bool discarded = false;
 
@@ -173,7 +238,14 @@ class _TestPhotoCapture extends IdentityPhotoCapture {
       return null;
     }
     captured.add(kind);
-    return SecretBox([captured.length], nonce: const [], mac: Mac.empty);
+    return SecretBox([++_photoNumber], nonce: const [], mac: Mac.empty);
+  }
+
+  @override
+  Future<SecretBox?> securePhoto(Uint8List bytes) async {
+    expect(bytes, [42]);
+    securedSelfies.add(++_photoNumber);
+    return SecretBox([_photoNumber], nonce: const [], mac: Mac.empty);
   }
 
   @override

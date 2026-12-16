@@ -53,15 +53,19 @@ class IdentityPhotoCapture {
     try {
       if (_key.isDestroyed) return null;
       bytes = await file.readAsBytes();
-      if (_key.isDestroyed) return null;
-      if (bytes.isEmpty) {
-        throw const FormatException('Camera returned an empty photo');
-      }
-      return await _cipher.encrypt(bytes, secretKey: _key);
+      return await securePhoto(bytes);
     } finally {
       bytes?.fillRange(0, bytes.length, 0);
       await _deleteFile(file);
     }
+  }
+
+  Future<SecretBox?> securePhoto(Uint8List bytes) async {
+    if (_key.isDestroyed) return null;
+    if (bytes.isEmpty) {
+      throw const FormatException('Camera returned an empty photo');
+    }
+    return _cipher.encrypt(bytes, secretKey: _key);
   }
 
   Future<ui.Image> preview(SecretBox photo) async {

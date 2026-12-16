@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liveness_flutter/liveness_flutter.dart';
 import 'package:wm_core/wm_core.dart';
 import 'package:wm_ui/wm_ui.dart';
 
 import '../../core/security/card_security_service.dart';
 import '../../core/state/app_flow_scope.dart';
+import 'identity_liveness_preview.dart';
 import 'identity_photo_capture.dart';
 
 enum _IdentityStep { document, selfie, review }
@@ -23,9 +25,14 @@ enum _DocumentType {
 }
 
 class IdentityVerificationScreen extends StatefulWidget {
-  const IdentityVerificationScreen({super.key, this.photoCapture});
+  const IdentityVerificationScreen({
+    super.key,
+    this.photoCapture,
+    this.livenessBuilder,
+  });
 
   final IdentityPhotoCapture? photoCapture;
+  final Widget Function(Future<void> Function(LivenessResult))? livenessBuilder;
 
   @override
   State<IdentityVerificationScreen> createState() =>
@@ -36,17 +43,22 @@ class _IdentityVerificationScreenState
     extends State<IdentityVerificationScreen> {
   final _security = CardSecurityService();
   late final _photoCapture = widget.photoCapture ?? IdentityPhotoCapture();
+  final _livenessController = LivenessController();
   final _photos = <IdentityPhotoKind, SecretBox>{};
   _IdentityStep _step = _IdentityStep.document;
   _DocumentType? _documentType;
-  IdentityPhotoKind? _capturing;
+  bool _capturingDocument = false;
+  Object? _livenessAttempt;
   bool _declared = false;
   bool _submitting = false;
   String? _error;
 
-  bool get _busy => _capturing != null || _submitting;
+  bool get _busy =>
+      _capturingDocument || _livenessAttempt != null || _submitting;
   bool get _canCapture =>
       widget.photoCapture != null || IdentityPhotoCapture.isSupported;
+  bool get _canCheckLiveness =>
+      widget.livenessBuilder != null || IdentityPhotoCapture.isSupported;
   bool get _canSubmit =>
       !_busy && _declared && _photos.length == IdentityPhotoKind.values.length;
 
@@ -60,6 +72,7 @@ class _IdentityVerificationScreenState
   void dispose() {
     _photos.clear();
     _photoCapture.dispose();
+    _livenessController.dispose();
     _security.setScreenSecurityEnabled(false);
     super.dispose();
   }
@@ -74,18 +87,18 @@ class _IdentityVerificationScreenState
     });
   }
 
-  Future<void> _takePhoto(IdentityPhotoKind kind) async {
+  Future<void> _takeDocumentPhoto() async {
     if (_busy) return;
     setState(() {
-      _capturing = kind;
+      _capturingDocument = true;
       _error = null;
     });
 
     try {
-      final photo = await _photoCapture.capture(kind);
+      final photo = await _photoCapture.capture(IdentityPhotoKind.document);
       if (!mounted || photo == null) return;
       setState(() {
-        _photos[kind] = photo;
+        _photos[IdentityPhotoKind.document] = photo;
         _declared = false;
       });
     } on PlatformException catch (error) {
@@ -99,7 +112,61 @@ class _IdentityVerificationScreenState
     } on Exception {
       _showError('The photo couldn’t be secured. Take it again.');
     } finally {
-      if (mounted) setState(() => _capturing = null);
+      if (mounted) setState(() => _capturingDocument = false);
+    }
+  }
+
+  void _startLiveness() {
+    if (_busy || !_canCheckLiveness) return;
+    setState(() {
+      _step = _IdentityStep.selfie;
+      _livenessAttempt = Object();
+      _photos.remove(IdentityPhotoKind.selfie);
+      _declared = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _completeLiveness(Object attempt, LivenessResult result) async {
+    bool isCurrentAttempt() => mounted && identical(_livenessAttempt, attempt);
+
+    try {
+      if (!isCurrentAttempt()) return;
+      if (!result.success) {
+        if (result.failureReason != LivenessFailureReason.cancelled ||
+            result.metadata['cancelledBy'] == 'lifecycle') {
+          _showError(const LivenessStrings().failureFor(result.failureReason));
+        }
+        return;
+      }
+
+      final images = result.images.where((image) => image.bytes.isNotEmpty);
+      final selfie =
+          images
+              .where((image) => image.kind == CaptureKind.reference)
+              .firstOrNull ??
+          images.firstOrNull;
+      if (selfie == null) {
+        _showError('The check didn’t capture a selfie. Try again.');
+        return;
+      }
+
+      final photo = await _photoCapture.securePhoto(selfie.bytes);
+      if (!isCurrentAttempt()) return;
+      if (photo == null) {
+        _showError('The selfie couldn’t be secured. Try again.');
+        return;
+      }
+      setState(() => _photos[IdentityPhotoKind.selfie] = photo);
+    } catch (_) {
+      if (isCurrentAttempt()) {
+        _showError('The selfie couldn’t be secured. Try again.');
+      }
+    } finally {
+      for (final image in result.images) {
+        image.bytes.fillRange(0, image.bytes.length, 0);
+      }
+      if (isCurrentAttempt()) setState(() => _livenessAttempt = null);
     }
   }
 
@@ -115,7 +182,13 @@ class _IdentityVerificationScreenState
   }
 
   void _goBack(bool didPop, void result) {
-    if (didPop || _busy) return;
+    if (didPop) return;
+    if (_livenessAttempt != null) {
+      _livenessController.cancel();
+      setState(() => _livenessAttempt = null);
+      return;
+    }
+    if (_busy) return;
     switch (_step) {
       case _IdentityStep.review:
         _goTo(_IdentityStep.selfie);
@@ -159,7 +232,7 @@ class _IdentityVerificationScreenState
           title: Text('Verify Identity', style: AppTypography.titleMedium),
           backgroundColor: colors.surfaceBackground,
           automaticallyImplyLeading: false,
-          leading: _busy
+          leading: _busy && _livenessAttempt == null
               ? null
               : BackButton(onPressed: () => Navigator.of(context).maybePop()),
         ),
@@ -219,8 +292,11 @@ class _IdentityVerificationScreenState
       _IdentityStep.document => [
         _heading('Document'),
         _body('Choose your document type, then take a photo of it.'),
-        const SizedBox(height: AppSpacing.xs),
-        _body('This demo saves your submission status on this phone.'),
+        const SizedBox(height: AppSpacing.sm),
+        if (_documentType case final type?) _body(type.instructions),
+        _body(
+          'Keep all four corners visible. Make sure the text is sharp and there’s no glare.',
+        ),
         const SizedBox(height: AppSpacing.lg),
         DropdownButtonFormField<_DocumentType>(
           initialValue: _documentType,
@@ -236,24 +312,14 @@ class _IdentityVerificationScreenState
           onChanged: _busy ? null : _selectDocument,
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (_documentType case final type?) _body(type.instructions),
-        _body(
-          'Keep all four corners visible. Make sure the text is sharp and there’s no glare.',
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        if (!_canCapture)
-          _body('Camera capture is available in the Android and iOS apps.'),
         _photoTile(IdentityPhotoKind.document, 'Document photo'),
       ],
       _IdentityStep.selfie => [
         _heading('Liveness check'),
-        _body('Use the front camera to take a live selfie.'),
         const SizedBox(height: AppSpacing.sm),
-        _body(
-          'Face the camera in good light. Keep your whole face in frame and remove sunglasses or anything that covers your face.',
-        ),
+        _body('Follow the prompts with your face inside the oval.'),
         const SizedBox(height: AppSpacing.lg),
-        _photoTile(IdentityPhotoKind.selfie, 'Selfie'),
+        ..._buildLiveness(),
       ],
       _IdentityStep.review => [
         _heading('Review and submit'),
@@ -294,6 +360,50 @@ class _IdentityVerificationScreenState
         ),
       ],
     };
+  }
+
+  List<Widget> _buildLiveness() {
+    if (_livenessAttempt case final attempt?) {
+      Future<void> onResult(LivenessResult result) =>
+          _completeLiveness(attempt, result);
+      return [
+        widget.livenessBuilder?.call(onResult) ??
+            IdentityLivenessPreview(
+              key: ObjectKey(attempt),
+              controller: _livenessController,
+              onResult: onResult,
+            ),
+      ];
+    }
+
+    final photo = _photos[IdentityPhotoKind.selfie];
+    return [
+      IdentityLivenessPreview(
+        selfie: photo == null
+            ? null
+            : _PhotoPreview(
+                key: ValueKey(photo),
+                load: () => _photoCapture.preview(photo),
+                label: 'Selfie',
+                fit: BoxFit.cover,
+              ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      if (photo != null) ...[
+        Semantics(
+          liveRegion: true,
+          child: Center(child: _body('Liveness check passed.')),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      if (_canCheckLiveness)
+        AppButton.secondary(
+          label: photo == null ? 'Start check' : 'Retake selfie',
+          onPressed: _busy ? null : _startLiveness,
+        )
+      else
+        _body('Liveness checks are available in the Android and iOS apps.'),
+    ];
   }
 
   Widget _buildContinueButton() {
@@ -356,11 +466,12 @@ class _IdentityVerificationScreenState
           AppButton.secondary(
             label: captureLabel,
             icon: Icons.photo_camera_outlined,
-            isLoading: _capturing == kind,
-            onPressed:
-                _canCapture && !_busy && (!isDocument || _documentType != null)
-                ? () => _takePhoto(kind)
-                : null,
+            isLoading: isDocument && _capturingDocument,
+            onPressed: isDocument
+                ? (_canCapture && !_busy && _documentType != null
+                      ? _takeDocumentPhoto
+                      : null)
+                : (_canCheckLiveness && !_busy ? _startLiveness : null),
           ),
         ],
       ),
@@ -376,17 +487,23 @@ class _IdentityVerificationScreenState
 
   Widget _body(String text) => Text(
     text,
-    style: AppTypography.bodyMedium.copyWith(
+    style: AppTypography.labelSmall.copyWith(
       color: context.colors.textSecondary,
     ),
   );
 }
 
 class _PhotoPreview extends StatefulWidget {
-  const _PhotoPreview({super.key, required this.load, required this.label});
+  const _PhotoPreview({
+    super.key,
+    required this.load,
+    required this.label,
+    this.fit = BoxFit.contain,
+  });
 
   final Future<ui.Image> Function() load;
   final String label;
+  final BoxFit fit;
 
   @override
   State<_PhotoPreview> createState() => _PhotoPreviewState();
@@ -432,7 +549,7 @@ class _PhotoPreviewState extends State<_PhotoPreview> {
     return Semantics(
       image: true,
       label: widget.label,
-      child: RawImage(image: _image, fit: BoxFit.contain),
+      child: RawImage(image: _image, fit: widget.fit),
     );
   }
 }
