@@ -123,6 +123,8 @@ class DashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           const _IdentityVerificationCard(),
+          const SizedBox(height: AppSpacing.md),
+          _YourCardCard(account: account),
           const SizedBox(height: AppSpacing.xl),
 
           // Recent Activity Header
@@ -180,30 +182,29 @@ class _IdentityVerificationCard extends StatelessWidget {
     };
 
     return AppCardTile(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const AppListRow(
-            title: 'Identity verification',
-            leadingIcon: Icons.verified_user_outlined,
-          ),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.sm,
-            children: [
-              AppStatusChip(label: label, status: chipStatus),
-              if (status == IdentityStatus.unverified ||
-                  status == IdentityStatus.rejected)
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const IdentityVerificationScreen(),
-                    ),
-                  ),
-                  child: const Text('Verify Identity'),
+          if (status == IdentityStatus.unverified ||
+              status == IdentityStatus.rejected)
+            Text(
+              status == IdentityStatus.unverified ||
+                      status == IdentityStatus.rejected
+                  ? 'Verify your identity to unlock your card'
+                  : 'Identity Verification Complete',
+            ),
+
+          // AppStatusChip(label: label, status: chipStatus),
+          if (status == IdentityStatus.unverified ||
+              status == IdentityStatus.rejected)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const IdentityVerificationScreen(),
                 ),
-            ],
-          ),
+              ),
+              child: const Text('Start'),
+            ),
         ],
       ),
     );
@@ -288,40 +289,69 @@ class _BalanceCard extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Divider(
-            height: 1,
-            color: colors.textSecondary.withValues(alpha: 0.12),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: AppListRow(
-                  title: account.card.displayTitle,
-                  subtitle: 'Exp ${account.card.expiry}',
-                  leadingIcon: Icons.credit_card_outlined,
-                ),
-              ),
-              TextButton(
-                onPressed: openCardDetails,
-                child: const Text('Manage'),
-              ),
-            ],
-          ),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.xs,
-            children: [
-              AppStatusChip(label: walletLabel, status: status),
-              if (walletStatus != WalletStatus.active)
-                TextButton(
-                  onPressed: openCardDetails,
-                  child: const Text('Add to Wallet'),
-                ),
-            ],
+          Text(
+            "Updated just now",
+            style: AppTypography.caption.copyWith(color: colors.textSecondary),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _YourCardCard extends StatelessWidget {
+  final CustomerAccount account;
+
+  const _YourCardCard({super.key, required this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final walletStatus = context.flowState.walletStatus;
+
+    final (walletLabel, status) = switch (walletStatus) {
+      WalletStatus.notProvisioned => ('Not in Wallet', AppStatus.neutral),
+      WalletStatus.provisioning => ('Adding to Wallet', AppStatus.info),
+      WalletStatus.active => ('In Wallet (demo)', AppStatus.success),
+      WalletStatus.suspended => ('Wallet suspended', AppStatus.error),
+    };
+    void openCardDetails() {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CardDetailsScreen(account: account),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Your Card',
+              style: AppTypography.labelMedium.copyWith(
+                color: context.colors.textSecondary,
+              ),
+            ),
+            TextButton(onPressed: openCardDetails, child: const Text('Manage')),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        AppCardTile(
+          child: Row(
+            children: [
+              Expanded(
+                child: AppListRow(
+                  title: account.card.label,
+                  subtitle: account.card.displayTitleCardNumber,
+                  leadingIcon: Icons.credit_card_outlined,
+                ),
+              ),
+              AppStatusChip(label: walletLabel, status: status),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

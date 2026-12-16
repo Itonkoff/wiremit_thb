@@ -62,6 +62,8 @@ class CardDetails {
 
   String get displayTitle => '$label ending $last4';
 
+  String get displayTitleCardNumber => '••••  $last4';
+
   String get maskedPan => '••••  ••••  ••••  $last4';
 
   String get formattedFullPan {
